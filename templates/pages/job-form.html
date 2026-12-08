@@ -52,7 +52,7 @@
     <fieldset>
         <legend>Current photos</legend>
         {{#each photos}}
-        <p>
+        <p class="actions">
             <img src="/uploads/{{filename}}" alt="Photo of the work" width="200">
             <button type="submit" class="danger" formaction="/jobs/{{jobId}}/photos/{{id}}/delete" formnovalidate>Remove photo</button>
         </p>
@@ -67,6 +67,8 @@
         {{#if errors.photos}}<small class="error" role="alert">{{errors.photos}}</small>{{/if}}
     </p>
 
-    <button type="submit">Submit for approval</button>
-    <a class="button outline" href="/my">Cancel</a>
+    <p class="actions">
+        <button type="submit">Submit for approval</button>
+        <a class="button outline" href="/my">Cancel</a>
+    </p>
 </form>

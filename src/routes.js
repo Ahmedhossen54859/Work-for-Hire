@@ -7,7 +7,8 @@ const crypto = require('crypto');
 const { hashPassword, verifyPassword, newSession, destroySession, imageExt } = require('./lib');
 const { esc, money, STATUS } = require('./render');
 
-const UPLOADS = path.join(__dirname, '..', 'uploads');
+const UPLOADS = process.env.UPLOADS_DIR || path.join(__dirname, '..', 'uploads');
+const VIEW_COOKIE_MAX_AGE = 30 * 24 * 60 * 60; // 30 days in seconds
 const today = () => new Date().toISOString().slice(0, 10);
 const dj = j => ({ ...j, statusLabel: STATUS[j.status], amountText: money(j.amount) });   // decorate a job row for templates
 
@@ -91,6 +92,18 @@ module.exports = function routes(db) {
     c.view(200, 'jobs', 'Find work', { f, categories: categories(f.cat), rows, agg: { n: a.n, totalText: money(a.total), avgText: money(Math.round(a.avg * 100) / 100) } });
   });
 
+  // Non-sensitive preference cookie: Grid / List layout (30-day lifetime, PRG + CSRF)
+  add('POST', '/preferences/view', anyone, c => {
+    const view = c.body.view;
+    if (view !== 'grid' && view !== 'list') {
+      return msg(c, 422, 'Invalid preference', 'Choose either grid or list view.');
+    }
+    c.setPrefCookie('view_mode', view, VIEW_COOKIE_MAX_AGE);
+    const rawNext = String(c.body.next || '');
+    const next = /^\/(?![/\\])[^\r\n]*$/.test(rawNext) ? rawNext : '/jobs';
+    c.redirect(next);
+  });
+
   // ======================= AUTH =======================
   const loginPage = (c, status, v = {}, errors = {}) => c.view(status, 'login', 'Log in', { v, errors });
   const registerPage = (c, status, v = {}, errors = {}) => c.view(status, 'register', 'Register', { v, errors, rolePoster: v.role !== 'worker', roleWorker: v.role === 'worker' });
@@ -140,13 +153,13 @@ module.exports = function routes(db) {
   add('GET', '/jobs/:id', anyone, c => {
     const j = jobById(c.params.id); if (!j) return notFound(c);
     const isOwner = c.user?.id === j.poster_id, isAdmin = c.user?.role === 'admin', isWorker = c.user?.role === 'worker';
-    if (!['approved', 'assigned', 'completed'].includes(j.status) && !isOwner && !isAdmin) return notFound(c);   // pending/rejected stay private
     const rawApps = db.prepare(`SELECT a.*, u.name, u.email, u.phone FROM applications a JOIN users u ON u.id=a.worker_id WHERE a.job_id=? ORDER BY a.id`).all(j.id);
     const mine = isWorker ? rawApps.find(a => a.worker_id === c.user.id) || null : null;
+    if (!['approved', 'assigned', 'completed'].includes(j.status) && !isOwner && !isAdmin && !mine) return notFound(c);   // pending/rejected stay private except to owner, admin, or existing applicant
     const apps = isOwner ? rawApps.map(a => ({ ...a, msg: a.message || '—', showContact: a.status === 'accepted', canChoose: j.status === 'approved' && a.status === 'pending' })) : [];
     c.view(200, 'job', j.title, {
       j: dj(j), descriptionHtml: esc(j.description).replace(/\n/g, '<br>'),
-      showNote: j.status === 'rejected' && !!j.admin_note,
+      showNote: (isOwner || isAdmin) && j.status === 'rejected' && !!j.admin_note,
       photos: photosOf(j.id).map((p, i) => ({ ...p, n: i + 1 })),
       isOwner, apps, mine,
       minePending: mine?.status === 'pending', mineAccepted: mine?.status === 'accepted',
@@ -174,7 +187,6 @@ module.exports = function routes(db) {
     if (Object.keys(e).length) return editForm(c, 422, j, v, e);
     db.prepare(`UPDATE jobs SET category_id=?,title=?,description=?,amount=?,location=?,work_date=?,work_time=?,status='pending',admin_note=NULL WHERE id=?`)
       .run(+v.category_id, v.title, v.description, +v.amount, v.location, v.work_date, v.work_time, j.id);
-    db.prepare(`UPDATE applications SET status='pending' WHERE job_id=?`).run(j.id);
     savePhotos(j.id, ph.imgs);
     c.redirect(`/jobs/${j.id}`, { type: 'ok', text: 'Changes saved. The job is waiting for approval again.' });
   });
@@ -209,8 +221,18 @@ module.exports = function routes(db) {
     c.redirect(`/jobs/${j.id}`, { type: 'ok', text: 'You opted in! The poster will review your application.' });
   });
   add('POST', '/jobs/:id/withdraw', role('worker'), c => {
-    db.prepare(`DELETE FROM applications WHERE job_id=? AND worker_id=? AND status='pending'`).run(+c.params.id || 0, c.user.id);
-    c.redirect(`/jobs/${+c.params.id || 0}`, { type: 'ok', text: 'Application withdrawn.' });
+    const j = jobById(c.params.id);
+    if (!j) return notFound(c);
+    const app = db.prepare('SELECT id, status FROM applications WHERE job_id=? AND worker_id=?').get(j.id, c.user.id);
+    if (!app) {
+      if (!['approved', 'assigned', 'completed'].includes(j.status)) return notFound(c);
+      return c.redirect(`/jobs/${j.id}`, { type: 'error', text: 'You have not applied to this job.' });
+    }
+    if (app.status !== 'pending') {
+      return c.redirect(`/jobs/${j.id}`, { type: 'error', text: 'Only a pending application can be withdrawn.' });
+    }
+    db.prepare(`DELETE FROM applications WHERE id=? AND worker_id=? AND status='pending'`).run(app.id, c.user.id);
+    c.redirect(`/jobs/${j.id}`, { type: 'ok', text: 'Application withdrawn.' });
   });
   add('POST', '/jobs/:id/accept/:aid', role('poster'), c => {
     const j = ownJob(c, false); if (!j) return;
@@ -226,7 +248,10 @@ module.exports = function routes(db) {
   });
   add('POST', '/jobs/:id/complete', role('poster'), c => {
     const j = ownJob(c, false); if (!j) return;
-    if (j.status === 'assigned') db.prepare(`UPDATE jobs SET status='completed' WHERE id=?`).run(j.id);
+    if (j.status !== 'assigned') {
+      return c.redirect(`/jobs/${j.id}`, { type: 'error', text: 'Only an assigned job can be marked as completed.' });
+    }
+    db.prepare(`UPDATE jobs SET status='completed' WHERE id=? AND status='assigned'`).run(j.id);
     c.redirect(`/jobs/${j.id}`, { type: 'ok', text: 'Job marked as completed.' });
   });
 
@@ -270,17 +295,24 @@ module.exports = function routes(db) {
     try { db.prepare('INSERT INTO categories (name) VALUES (?)').run(n); } catch { return catPage(c, 422, 'That category already exists.'); }
     c.redirect('/admin/categories', { type: 'ok', text: 'Category added.' });
   });
+  const parseCatId = p => (/^\d+$/.test(p) ? +p : 0);
   add('POST', '/admin/categories/:id/edit', role('admin'), c => {
+    const id = parseCatId(c.params.id);
+    const existing = db.prepare('SELECT id FROM categories WHERE id=?').get(id);
+    if (!existing) return notFound(c);
     const n = catName(c.body); if (!n) return catPage(c, 422, 'Name must be 2–40 characters.');
-    try { db.prepare('UPDATE categories SET name=? WHERE id=?').run(n, +c.params.id || 0); } catch { return catPage(c, 422, 'That category already exists.'); }
+    try { db.prepare('UPDATE categories SET name=? WHERE id=?').run(n, id); } catch { return catPage(c, 422, 'That category already exists.'); }
     c.redirect('/admin/categories', { type: 'ok', text: 'Category renamed.' });
   });
   add('GET', '/admin/categories/:id/delete', role('admin'), c => {
-    const k = db.prepare('SELECT * FROM categories WHERE id=?').get(+c.params.id || 0); if (!k) return notFound(c);
+    const k = db.prepare('SELECT * FROM categories WHERE id=?').get(parseCatId(c.params.id)); if (!k) return notFound(c);
     c.view(200, 'category-delete', 'Delete category', { k });
   });
   add('POST', '/admin/categories/:id/delete', role('admin'), c => {
-    try { db.prepare('DELETE FROM categories WHERE id=?').run(+c.params.id || 0); }   // ON DELETE RESTRICT blocks categories that still have jobs
+    const id = parseCatId(c.params.id);
+    const existing = db.prepare('SELECT id FROM categories WHERE id=?').get(id);
+    if (!existing) return notFound(c);
+    try { db.prepare('DELETE FROM categories WHERE id=?').run(id); }   // ON DELETE RESTRICT blocks categories that still have jobs
     catch { return catPage(c, 409, 'This category still has jobs and cannot be deleted.'); }
     c.redirect('/admin/categories', { type: 'ok', text: 'Category deleted.' });
   });

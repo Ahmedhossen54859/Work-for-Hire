@@ -1,6 +1,6 @@
 <h1>Get small jobs done, or earn by doing them</h1>
 <p class="text-justify">Need something moved, cleaned, assembled or carried? Post it with a fair one-time price and choose a helper. Want to earn on your own schedule? Browse approved jobs and opt in to the ones you like. No professional licence is needed.</p>
-<p>
+<p class="actions">
     {{#if guest}}<a class="button" href="/register">Create a free account</a>{{/if}}
     <a class="button outline" href="/jobs">Browse open jobs</a>
 </p>
@@ -36,7 +36,7 @@
 <section>
     <h2>Latest jobs</h2>
     {{#if latest}}
-    <div class="card-grid">
+    <div class="card-grid{{#if isListView}} list-view{{/if}}">
         {{#each latest}}{{> job-card}}{{/each}}
     </div>
     {{else}}

@@ -36,13 +36,21 @@ const server = http.createServer(async (req, res) => {
       if (/^\/uploads\/[a-f0-9]{32}\.(jpg|png|webp)$/.test(p)) return serveFile(res, path.join(__dirname, 'uploads', path.basename(p)));
     }
 
-    // session
+    // session & non-sensitive view preference cookie
     const cookies = lib.parseCookies(req.headers.cookie);
+    const isHttps = Boolean(req.socket?.encrypted || String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim() === 'https');
+    const secureAttr = isHttps ? '; Secure' : '';
     let session = lib.getSession(cookies.sid), extraCookies = [];
     const setSession = s => { session = s; extraCookies = extraCookies.filter(x => !x.startsWith('sid=')); extraCookies.push(`sid=${s.sid}; HttpOnly; SameSite=Lax; Path=/; Max-Age=7200`); };
+    const setPrefCookie = (name, value, maxAge) => {
+      extraCookies = extraCookies.filter(x => !x.startsWith(`${name}=`));
+      extraCookies.push(`${name}=${encodeURIComponent(value)}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${maxAge}${secureAttr}`);
+    };
+    const viewMode = cookies.view_mode === 'list' ? 'list' : 'grid';
     if (!session) setSession(lib.newSession());
     const ctx = {
-      req, res, db, path: p, query: url.searchParams, body: {}, files: [], params: {},
+      req, res, db, path: p, returnTo: p + url.search, query: url.searchParams, body: {}, files: [], params: {},
+      viewMode, setPrefCookie,
       get session() { return session; },
       user: session.userId ? db.prepare('SELECT id,name,email,role FROM users WHERE id=?').get(session.userId) : null,
       flash: session.flash, setSession,
@@ -76,10 +84,14 @@ const server = http.createServer(async (req, res) => {
     console.error(new Date().toISOString(), req.method, p, err.message);   // details only in server log
     if (res.headersSent) return res.end();
     const tooBig = err.status === 413;
-    res.writeHead(tooBig ? 413 : 500, { ...HEADERS, 'Content-Type': 'text/html; charset=utf-8' });
-    res.end(`<!DOCTYPE html><html lang="en"><meta charset="utf-8"><title>Error</title><body><h1>${tooBig ? 'Upload too large' : 'Something went wrong'}</h1><p><a href="/">Back to home</a></p></body></html>`);
+    const errHeaders = { ...HEADERS, 'Content-Type': 'text/html; charset=utf-8' };
+    if (tooBig) errHeaders.Connection = 'close';
+    res.writeHead(tooBig ? 413 : 500, errHeaders);
+    res.end(`<!DOCTYPE html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><title>Error</title><body><h1>${tooBig ? 'Upload too large' : 'Something went wrong'}</h1><p><a href="/">Back to home</a></p></body></html>`);
   }
 });
+
+server.on('close', () => { try { db.close(); } catch {} });
 
 if (require.main === module) {
   server.listen(PORT, '127.0.0.1', () => console.log(`Work for Hire running at http://localhost:${PORT}`));

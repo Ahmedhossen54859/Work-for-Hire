@@ -94,7 +94,10 @@ function renderPage(ctx, tpl, title, data = {}) {
   if (!u) nav.push({ href: '/login', label: 'Log in' }, { href: '/register', label: 'Register' });
   nav.forEach(l => { l.current = l.href === p; });
   const csrf = ctx.csrf();
-  const content = render('pages/' + tpl, { csrf, user: u, ...data });
+  const isListView = ctx.viewMode === 'list';
+  const content = render('pages/' + tpl, {
+    csrf, user: u, isListView, isGridView: !isListView, returnTo: ctx.returnTo || p, ...data
+  });
   const flash = ctx.flash ? { ...ctx.flash, role: ctx.flash.type === 'error' ? 'alert' : 'status' } : null;
   return render('layout', { title, description: DESCRIPTIONS[tpl] || DESCRIPTIONS.home, nav, user: u, csrf, flash, content });
 }

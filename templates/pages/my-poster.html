@@ -4,8 +4,14 @@
 
 <section>
     <h2>Your posts</h2>
+    <form method="post" action="/preferences/view" class="view-toggle" aria-label="Posts layout">
+        {{{csrf}}}
+        <input type="hidden" name="next" value="{{returnTo}}">
+        <button type="submit" name="view" value="grid" class="{{#if isGridView}}active{{else}}outline{{/if}}" aria-pressed="{{#if isGridView}}true{{else}}false{{/if}}">Grid view</button>
+        <button type="submit" name="view" value="list" class="{{#if isListView}}active{{else}}outline{{/if}}" aria-pressed="{{#if isListView}}true{{else}}false{{/if}}">List view</button>
+    </form>
     {{#if rows}}
-    <div class="card-grid">
+    <div class="card-grid{{#if isListView}} list-view{{/if}}">
         {{#each rows}}{{> job-card}}{{/each}}
     </div>
     {{else}}

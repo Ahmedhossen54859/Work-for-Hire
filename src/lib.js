@@ -48,14 +48,28 @@ function safeEqual(a, b) {
 // ---- request body ----
 function readBody(req, limit = 7 * 1024 * 1024) {
   return new Promise((resolve, reject) => {
-    const chunks = []; let size = 0;
+    const chunks = [];
+    let size = 0, tooBig = false;
+    const cl = Number(req.headers['content-length']);
+    if (Number.isFinite(cl) && cl > limit) tooBig = true;
     req.on('data', c => {
       size += c.length;
-      if (size > limit) { reject(Object.assign(new Error('too large'), { status: 413 })); req.destroy(); }
-      else chunks.push(c);
+      if (size > limit) {
+        tooBig = true;
+        chunks.length = 0;
+        if (size > limit * 4) {
+          reject(Object.assign(new Error('too large'), { status: 413 }));
+          req.destroy();
+        }
+      } else if (!tooBig) {
+        chunks.push(c);
+      }
     });
-    req.on('end', () => resolve(Buffer.concat(chunks)));
-    req.on('error', reject);
+    req.on('end', () => {
+      if (tooBig) reject(Object.assign(new Error('too large'), { status: 413 }));
+      else resolve(Buffer.concat(chunks));
+    });
+    req.on('error', err => { if (!tooBig) reject(err); });
   });
 }
 

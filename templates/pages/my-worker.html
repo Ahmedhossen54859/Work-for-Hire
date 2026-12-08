@@ -4,6 +4,7 @@
 <section>
     <h2>Jobs I opted in to</h2>
     {{#if rows}}
+    <div class="table-wrap">
     <table>
         <caption>My applications</caption>
         <thead>
@@ -27,6 +28,7 @@
             {{/each}}
         </tbody>
     </table>
+    </div>
     {{else}}
     <p class="empty">You have not opted in to any job yet. <a href="/jobs">Browse open jobs</a>.</p>
     {{/if}}

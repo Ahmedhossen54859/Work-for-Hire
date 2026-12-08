@@ -42,7 +42,9 @@ New users register themselves as *poster* or *worker*. The admin role can only b
 - **Search:** keyword + category (joined table) + pay range + date range.
 - **Calculation:** count / sum / average pay of the filtered jobs; worker earnings; poster spend; home page statistics.
 - **Print report:** `/admin/report` (print button + print stylesheet).
-- **Cookie:** only the session cookie `sid` (HttpOnly, SameSite=Lax, 2 h idle expiry). There is no preference cookie yet (the theme switch was removed).
+- **Cookies:**
+  - Session cookie `sid`: `HttpOnly`, `SameSite=Lax`, `Path=/`, 2 h idle expiry (`Max-Age=7200`).
+  - Preference cookie `view_mode`: non-sensitive UI preference storing only `grid` or `list` to remember the user's chosen job-listing layout on `/jobs`, `/`, and `/my`. Lifetime is 30 days (`Max-Age=2592000`), with `Path=/`, `SameSite=Lax`, `HttpOnly`, and `Secure` added automatically when served over HTTPS (omitted on plain HTTP `localhost`). Contains no passwords, personal data, or authentication tokens.
 - **Security:** scrypt password hashing, session id regenerated on login, CSRF token on every POST, parameterized SQL
   everywhere, output escaping (`esc()` in `src/render.js`, applied to every `{{value}}`), upload checked by size + magic bytes + random filename,
   whitelisted static paths, CSP and security headers, server-side validation, generic error pages, Post/Redirect/Get.

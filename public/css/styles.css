@@ -18,6 +18,9 @@
 
 body {
     margin: 0;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
     font-family: Arial, sans-serif;
     line-height: 1.6;
     color: var(--text);
@@ -27,7 +30,7 @@ body {
 header {
     background-color: var(--dark);
     color: white;
-    padding: 20px;
+    padding: 16px;
 }
 
 .site-name {
@@ -69,13 +72,15 @@ nav form {
 }
 
 main {
+    flex: 1;
     width: 92%;
     max-width: 960px;
-    margin: 24px auto;
-    padding: 24px;
+    margin: 16px auto;
+    padding: 16px;
     background-color: var(--box);
     border: 1px solid var(--line);
     border-radius: 8px;
+    overflow-wrap: break-word;
 }
 
 h1, h2, h3 {
@@ -84,7 +89,7 @@ h1, h2, h3 {
 }
 
 h1 {
-    font-size: 1.9rem;
+    font-size: 1.55rem;
 }
 
 h2 {
@@ -158,6 +163,13 @@ img {
     object-fit: cover;
 }
 
+.table-wrap {
+    width: 100%;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    padding: 2px;
+}
+
 table {
     width: 100%;
     border-collapse: collapse;
@@ -219,6 +231,7 @@ fieldset {
 
 button, .button {
     display: inline-block;
+    max-width: 100%;
     background-color: var(--teal);
     color: white;
     padding: 10px 16px;
@@ -227,6 +240,13 @@ button, .button {
     font: inherit;
     text-decoration: none;
     cursor: pointer;
+}
+
+.actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
 }
 
 button:hover, .button:hover {
@@ -292,24 +312,29 @@ button:hover, .button:hover {
 
 .form-row {
     display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 16px;
+    grid-template-columns: 1fr;
+    gap: 0;
 }
 
 form.filters {
     max-width: none;
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr));
     gap: 0 12px;
     align-items: end;
 }
 
 .table-form {
     max-width: none;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 6px;
 }
 
 .table-form input {
-    width: 12em;
+    width: 100%;
+    min-width: 10em;
 }
 
 .skip {
@@ -325,10 +350,85 @@ form.filters {
     padding: 8px;
 }
 
+.view-toggle {
+    max-width: none;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin: 12px 0 16px;
+}
+
+.card-grid.list-view .card {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.card-grid.list-view .card h3,
+.card-grid.list-view .card p {
+    margin: 0;
+}
+
+
+@media (min-width: 600px) {
+    header {
+        padding: 20px;
+    }
+
+    main {
+        margin: 24px auto;
+        padding: 24px;
+    }
+
+    h1 {
+        font-size: 1.9rem;
+    }
+
+    .form-row {
+        grid-template-columns: 1fr 1fr;
+        gap: 16px;
+    }
+}
 
 @media (min-width: 700px) {
+    .table-form {
+        display: block;
+    }
+
+    .table-form input {
+        width: 12em;
+    }
+
     .card-grid, .gallery {
         grid-template-columns: 1fr 1fr;
+    }
+
+    .card-grid.list-view {
+        grid-template-columns: 1fr;
+    }
+
+    .card-grid.list-view .card {
+        display: grid;
+        grid-template-columns: 1fr auto;
+        gap: 4px 16px;
+        align-items: center;
+    }
+
+    .card-grid.list-view .card p:nth-of-type(1),
+    .card-grid.list-view .card p:nth-of-type(2) {
+        grid-column: 1;
+    }
+
+    .card-grid.list-view .card .price {
+        grid-column: 2;
+        grid-row: 1;
+        text-align: right;
+    }
+
+    .card-grid.list-view .card p:last-child {
+        grid-column: 2;
+        grid-row: 2;
+        text-align: right;
     }
 
     .text-justify {
@@ -336,13 +436,55 @@ form.filters {
     }
 }
 
+.site-footer {
+    background-color: var(--dark);
+    color: white;
+    padding: 20px;
+    margin-top: auto;
+}
+
+.footer-inner {
+    width: 92%;
+    max-width: 960px;
+    margin: 0 auto;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px 24px;
+}
+
+.footer-inner p {
+    margin: 0;
+}
+
+.footer-inner a {
+    color: var(--soft);
+    overflow-wrap: anywhere;
+}
+
 @media print {
     header, .no-print {
         display: none;
     }
 
+    .table-wrap {
+        overflow: visible;
+    }
+
     body {
         background-color: white;
+        color: black;
+    }
+
+    .site-footer {
+        background-color: white;
+        color: black;
+        border-top: 1px solid #7d989c;
+        padding: 12px 0 0;
+    }
+
+    .footer-inner a {
         color: black;
     }
 }
