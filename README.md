@@ -1,0 +1,86 @@
+# Work for Hire – one-time odd-jobs marketplace (PW2 2026)
+
+People post small jobs (moving trash, cleaning, assembling, errands – nothing needing a licensed professional) with a
+one-time price, details, photos, date and time. An **admin approves or rejects** each post. **Workers opt in** to approved
+jobs and the poster picks one. Everyone can register, log in and log out.
+
+**Team:** Student A (…responsibilities…), Student B (…responsibilities…) – *fill in before submitting.*
+
+## Requirements
+- **Node.js 22.13 or newer** (https://nodejs.org). Nothing else: **no `npm install`**, no external packages.
+  (Uses Node's built-in `node:sqlite`, `http` and `crypto`.)
+
+## Run locally
+```
+cd workhub
+npm start          # or: node --no-warnings server.js
+```
+Open http://localhost:3000. The database (`database/workhub.db`) is created from `database/schema.sql` and filled with
+demo accounts and categories on first start (no jobs: post your own). To reset everything: stop the server and delete `database/workhub.db` and the files in `uploads/`.
+Other port: `PORT=4000 npm start` (Windows PowerShell: `$env:PORT=4000; npm start`).
+
+## Demo accounts
+| Role | Email | Password |
+|---|---|---|
+| Admin | admin@workhub.local | Admin123! |
+| Poster (needs work done) | poster@workhub.local | Poster123! |
+| Worker | worker@workhub.local | Worker123! |
+
+New users register themselves as *poster* or *worker*. The admin role can only be created in the database/seed.
+
+## Main workflow
+1. Poster registers → **Post a job** (title, category, details, pay, location, date/time, up to 3 photos).
+2. Job is `pending` and invisible publicly. Admin opens **Approvals** → approve, or reject with a reason.
+3. Approved job appears in **Find work** (search by keyword, category, pay range, date range).
+4. Worker opens the job → **Opt in**. Poster sees applicants → **Choose this worker** (job becomes `assigned`, contact details revealed).
+5. Poster marks the job **completed & paid** (payment itself happens offline/in person – not processed by the site).
+
+## Features mapped to the PW2 brief
+- **DB:** 5 tables – `users`, `categories`, `jobs`, `job_photos`, `applications` (PK/FK, CHECK, UNIQUE, ON DELETE CASCADE/RESTRICT/SET NULL).
+- **CRUD:** categories (admin: add/rename/delete, delete blocked while in use), jobs (create/read/update/delete with confirmation page), applications (create/withdraw/accept), photos (add/remove).
+- **Roles:** admin / poster / worker + ownership rule (only the owner edits or deletes a job).
+- **Search:** keyword + category (joined table) + pay range + date range.
+- **Calculation:** count / sum / average pay of the filtered jobs; worker earnings; poster spend; home page statistics.
+- **Print report:** `/admin/report` (print button + print stylesheet).
+- **Cookie:** only the session cookie `sid` (HttpOnly, SameSite=Lax, 2 h idle expiry). There is no preference cookie yet (the theme switch was removed).
+- **Security:** scrypt password hashing, session id regenerated on login, CSRF token on every POST, parameterized SQL
+  everywhere, output escaping (`esc()` in `src/render.js`, applied to every `{{value}}`), upload checked by size + magic bytes + random filename,
+  whitelisted static paths, CSP and security headers, server-side validation, generic error pages, Post/Redirect/Get.
+- **Accessibility:** semantic landmarks, labels on all fields, field-level error messages, skip link, visible focus.
+
+## Structure
+```
+server.js              HTTP server, sessions, CSRF check, static files, router dispatch
+src/lib.js             password hashing, sessions, body/multipart parsing, image detection
+src/db.js              opens SQLite, runs schema, seeds demo data
+src/routes.js          request handling + data access (prepares data for the templates)
+src/render.js          tiny template engine (reads the .html files in /templates)
+templates/layout.html  MAIN HTML FILE: <head>, header/menu, footer shared by every page
+templates/pages/       one .html file per page (home, jobs, job, login, register, ...)
+templates/partials/    reusable pieces (job card, approve/reject form)
+public/css/styles.css  the one shared stylesheet (same style as the Practical Report One site)
+public/js/app.js       print button only
+database/schema.sql    tables
+tests/smoke.js         automated checks incl. negative security tests (npm test)
+```
+
+## Editing the HTML
+Templates are plain HTML plus a few tags. Templates are re-read on every request: edit a `.html` file, save, refresh the browser (no restart).
+- `{{name}}` prints a value, HTML-escaped (safe). `{{{csrf}}}` prints raw HTML and is used only for the hidden CSRF input.
+- `{{#if x}}...{{else}}...{{/if}}` shows a block conditionally.
+- `{{#each list}}...{{/each}}` repeats a block for every item (`{{else}}` shows when the list is empty).
+- `{{> job-card}}` inserts `templates/partials/job-card.html`.
+Which values a page can use is set in `src/routes.js` (look for `c.view(status, 'page-name', title, { ...data })`).
+
+## Tests
+`npm test` runs a temporary copy of the app and checks CRUD, roles, ownership, CSRF, XSS escaping, upload validation,
+path traversal, login/logout. You still need to add your own manual test matrix (browsers, keyboard, responsive, HTML/CSS validator) for the report.
+
+## Known limitations
+- There is no page footer (removed on request). The PW2 brief asks for author/team info, contact e-mail and year "in a footer or information page": add an About page (or a footer in `templates/layout.html`) before submitting.
+- Sessions are kept in memory (server restart logs everyone out). Cookie lacks `Secure` because localhost runs on http – add it when using HTTPS.
+- No payment processing, no login rate limiting, no email verification/password reset.
+- `node:sqlite` is marked experimental by Node (prints a warning unless `--no-warnings` is used).
+
+## Third-party / AI declaration
+No third-party packages or media. **Declare here any AI assistance you used** (this project skeleton was generated with Claude; you must review, test and be able to explain every file for the defence).
